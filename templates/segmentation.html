@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Segmentation — ChurnPulse AI{% endblock %}
+{% block page_heading %}Intelligent Customer Segmentation (K-Means + PCA){% endblock %}
+{% block page_subheading %}Unsupervised clustering into 3 behavioural segments using StandardScaler and KMeans(n_clusters=3){% endblock %}
+
+{% block content %}
+<div id="segError" class="alert alert-danger d-none"></div>
+
+<!-- Three Cluster Profile Cards -->
+<div id="clusterCardsRow" class="row g-4 mb-4">
+    <div class="col-12 text-center py-4 text-muted-custom">Loading K-Means cluster profiles...</div>
+</div>
+
+<!-- Interactive PCA Scatter + Churn by Cluster -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-8">
+        <div class="saas-card p-3 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                <div>
+                    <h6 class="fw-bold mb-0">2D PCA Cluster Visualization</h6>
+                    <small id="pcaVarianceText" class="text-muted-custom">Explained Variance: loading...</small>
+                </div>
+                <span class="badge text-bg-light border">Stratified Sample (1,500 Customers)</span>
+            </div>
+            <div class="chart-container-lg">
+                <canvas id="pcaScatterChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-1">Churn Percentage by Cluster</h6>
+            <small class="text-muted-custom d-block mb-3">Actual churn rate per K-Means segment</small>
+            <div class="chart-container-lg">
+                <canvas id="clusterChurnChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Live Customer Segment Assignment Tool -->
+<div class="saas-card p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h6 class="fw-bold mb-0">Assign Customer to Segment (Live /api/segment)</h6>
+            <small class="text-muted-custom">Test how the trained K-Means scaler and centroids classify any customer profile and project it onto the PCA plot.</small>
+        </div>
+    </div>
+
+    <form id="segmentTestForm" class="row g-3 align-items-end">
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="segAge">Age</label>
+            <input type="number" class="form-control form-control-sm" id="segAge" value="35">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="segLogin">Login Freq</label>
+            <input type="number" step="0.1" class="form-control form-control-sm" id="segLogin" value="20">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="segPurchases">Total Purchases</label>
+            <input type="number" step="1" class="form-control form-control-sm" id="segPurchases" value="22">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="segAov">Avg Order Value</label>
+            <input type="number" step="0.1" class="form-control form-control-sm" id="segAov" value="130">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label" for="segAbandon">Cart Aband. (%)</label>
+            <input type="number" step="0.1" class="form-control form-control-sm" id="segAbandon" value="35">
+        </div>
+        <div class="col-6 col-md-2 d-grid">
+            <button type="submit" class="btn btn-primary btn-sm fw-semibold">
+                <i class="bi bi-diagram-3 me-1"></i> Assign Cluster
+            </button>
+        </div>
+    </form>
+
+    <div id="segTestResult" class="mt-3 d-none alert alert-info mb-0"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    let pcaChart = null;
+    let clusterChurnChart = null;
+    const clusterColors = ["#2563eb", "#10b981", "#ef4444"];
+
+    async function loadSegments() {
+        try {
+            const res = await fetch("/api/segments");
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to load segments");
+
+            // Render 3 Cluster Cards
+            const row = document.getElementById("clusterCardsRow");
+            row.innerHTML = data.clusters.map((c) => `
+                <div class="col-12 col-lg-4">
+                    <div class="saas-card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <span class="badge bg-primary-subtle text-primary border mb-1">Cluster ${c.cluster_id}</span>
+                                <h5 class="fw-bold mb-0">${c.persona.name}</h5>
+                            </div>
+                            <span class="status-pill ${c.persona.badge}">${c.churn_rate}% Churn</span>
+                        </div>
+                        <p class="text-muted-custom small mb-3">${c.persona.summary}</p>
+                        <div class="row g-2 small">
+                            <div class="col-6">
+                                <div class="p-2 rounded border border-custom">
+                                    <div class="text-muted-custom">Customers</div>
+                                    <div class="fw-bold fs-6">${c.customer_count.toLocaleString()} (${c.share_pct}%)</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 rounded border border-custom">
+                                    <div class="text-muted-custom">Avg Purchases</div>
+                                    <div class="fw-bold fs-6">${c.avg_total_purchases}</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 rounded border border-custom">
+                                    <div class="text-muted-custom">Avg Order Value</div>
+                                    <div class="fw-bold fs-6">$${c.avg_order_value}</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 rounded border border-custom">
+                                    <div class="text-muted-custom">Cart Abandonment</div>
+                                    <div class="fw-bold fs-6">${c.avg_cart_abandonment}%</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 rounded border border-custom">
+                                    <div class="text-muted-custom">Avg Login Freq</div>
+                                    <div class="fw-bold">${c.avg_login_frequency}</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 rounded border border-custom">
+                                    <div class="text-muted-custom">Days Since Purchase</div>
+                                    <div class="fw-bold">${c.avg_days_since_last_purchase}d</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join("");
+
+            // Variance Label
+            const ev = data.pca.explained_variance;
+            document.getElementById("pcaVarianceText").textContent =
+                `Explained Variance: PC1 = ${ev[0]}%, PC2 = ${ev[1]}% (Total ${(ev[0] + ev[1]).toFixed(2)}%)`;
+
+            const c = window.AppCore.getChartColors();
+
+            // PCA Scatter Plot
+            const datasets = [0, 1, 2].map((cid) => ({
+                label: `Cluster ${cid}`,
+                data: data.pca.points_by_cluster[cid] || [],
+                backgroundColor: clusterColors[cid] + "99",
+                pointRadius: 3.5,
+                pointHoverRadius: 6,
+            }));
+
+            pcaChart = window.AppCore.registerChart(
+                new Chart(document.getElementById("pcaScatterChart"), {
+                    type: "scatter",
+                    data: { datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { labels: { color: c.text } },
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => {
+                                        const p = ctx.raw;
+                                        if (p.customLabel) return p.customLabel;
+                                        return `${ctx.dataset.label} (${p.x}, ${p.y}) | Purchases: ${p.purchases}, Aband: ${p.abandonment}%`;
+                                    },
+                                },
+                            },
+                        },
+                        scales: {
+                            x: {
+                                title: { display: true, text: "Principal Component 1", color: c.text },
+                                ticks: { color: c.text },
+                                grid: { color: c.grid },
+                            },
+                            y: {
+                                title: { display: true, text: "Principal Component 2", color: c.text },
+                                ticks: { color: c.text },
+                                grid: { color: c.grid },
+                            },
+                        },
+                    },
+                })
+            );
+
+            // Churn Rate by Cluster Bar Chart
+            clusterChurnChart = window.AppCore.registerChart(
+                new Chart(document.getElementById("clusterChurnChart"), {
+                    type: "bar",
+                    data: {
+                        labels: data.clusters.map((x) => `Cluster ${x.cluster_id}`),
+                        datasets: [{
+                            label: "Churn Rate (%)",
+                            data: data.clusters.map((x) => x.churn_rate),
+                            backgroundColor: clusterColors,
+                            borderRadius: 8,
+                        }],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { color: c.text }, grid: { display: false } },
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+                                ticks: { color: c.text, callback: (v) => `${v}%` },
+                                grid: { color: c.grid },
+                            },
+                        },
+                    },
+                })
+            );
+        } catch (err) {
+            const box = document.getElementById("segError");
+            box.textContent = err.message;
+            box.classList.remove("d-none");
+        }
+    }
+
+    document.getElementById("segmentTestForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+            Age: Number(document.getElementById("segAge").value),
+            Login_Frequency: Number(document.getElementById("segLogin").value),
+            Total_Purchases: Number(document.getElementById("segPurchases").value),
+            Average_Order_Value: Number(document.getElementById("segAov").value),
+            Cart_Abandonment_Rate: Number(document.getElementById("segAbandon").value),
+        };
+        const resBox = document.getElementById("segTestResult");
+        try {
+            const res = await fetch("/api/segment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Segmentation failed");
+
+            resBox.className = "mt-3 alert alert-info mb-0";
+            resBox.innerHTML = `
+                <strong>Assigned Segment: Cluster ${data.assigned_cluster} (${data.cluster_profile.persona.name})</strong> —
+                PCA Coordinates: (${data.pca_coordinates.pca_1}, ${data.pca_coordinates.pca_2}) ·
+                Segment Churn Rate: ${data.cluster_profile.churn_rate}%
+            `;
+            resBox.classList.remove("d-none");
+
+            // Plot custom point on PCA chart
+            if (pcaChart) {
+                const existingIdx = pcaChart.data.datasets.findIndex((d) => d.label === "Selected Customer");
+                const customDs = {
+                    label: "Selected Customer",
+                    data: [{
+                        x: data.pca_coordinates.pca_1,
+                        y: data.pca_coordinates.pca_2,
+                        customLabel: `Assigned: Cluster ${data.assigned_cluster} (${data.pca_coordinates.pca_1}, ${data.pca_coordinates.pca_2})`,
+                    }],
+                    backgroundColor: "#f59e0b",
+                    borderColor: "#0f172a",
+                    borderWidth: 2,
+                    pointRadius: 9,
+                    pointStyle: "star",
+                };
+                if (existingIdx >= 0) pcaChart.data.datasets[existingIdx] = customDs;
+                else pcaChart.data.datasets.push(customDs);
+                pcaChart.update();
+            }
+        } catch (err) {
+            resBox.className = "mt-3 alert alert-danger mb-0";
+            resBox.textContent = err.message;
+            resBox.classList.remove("d-none");
+        }
+    });
+
+    loadSegments();
+});
+</script>
+{% endblock %}

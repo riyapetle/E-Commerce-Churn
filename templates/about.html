@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}About Project — ChurnPulse AI{% endblock %}
+{% block page_heading %}About This B.Tech Capstone Project{% endblock %}
+{% block page_subheading %}Architecture, Machine Learning methodology, dataset details, and system workflow{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="saas-card p-4 h-100">
+            <h5 class="fw-bold mb-2"><i class="bi bi-bullseye text-primary me-2"></i>Project Objective</h5>
+            <p class="text-muted-custom">
+                Build an end-to-end, production-style AI/ML web application that analyzes e-commerce customer behaviour,
+                predicts customer churn probability using supervised learning, segments customers into actionable cohorts
+                using unsupervised clustering, and delivers interactive visual insights and retention recommendations.
+            </p>
+            <h5 class="fw-bold mt-4 mb-2"><i class="bi bi-exclamation-octagon text-danger me-2"></i>Problem Statement</h5>
+            <p class="text-muted-custom mb-0">
+                Acquiring new e-commerce customers is significantly more expensive than retaining existing ones.
+                Online retailers struggle to identify subtle disengagement signals—such as rising cart abandonment,
+                declining login frequency, and high customer service call volume—before customers churn.
+                This system bridges raw behavioural data and retention decision-making through real-time ML inference.
+            </p>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="saas-card p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="bi bi-database text-primary me-2"></i>Dataset &amp; ML Pipeline</h5>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item bg-transparent px-0">
+                    <strong>Dataset:</strong> <code>ecommerce_customer_churn_dataset.csv</code> (50,000 customer records, 25 columns)
+                </li>
+                <li class="list-group-item bg-transparent px-0">
+                    <strong>Target Variable:</strong> <code>Churned</code> (0 = Active / Not Churned, 1 = Churned)
+                </li>
+                <li class="list-group-item bg-transparent px-0">
+                    <strong>Feature Exclusion:</strong> <code>Churned</code> and <code>Lifetime_Value</code> are excluded from both churn prediction and K-Means clustering inputs.
+                </li>
+                <li class="list-group-item bg-transparent px-0">
+                    <strong>Churn Classification:</strong> <code>RandomForestClassifier(n_estimators=100, random_state=42)</code> with training-set median/mode imputation, one-hot encoding, and <code>StandardScaler</code>.
+                </li>
+                <li class="list-group-item bg-transparent px-0">
+                    <strong>Customer Segmentation:</strong> <code>KMeans(n_clusters=3, random_state=42, n_init=10)</code> on scaled numeric features + <code>PCA(n_components=2)</code> for 2D visualization.
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Tech Stack & Workflow -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="saas-card p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="bi bi-layers-fill text-primary me-2"></i>Technology Stack</h5>
+            <div class="row g-2 small">
+                <div class="col-6"><div class="p-2 rounded border border-custom"><strong>Frontend:</strong> HTML5, CSS3, Bootstrap 5, JS, Chart.js</div></div>
+                <div class="col-6"><div class="p-2 rounded border border-custom"><strong>Backend:</strong> Python, Flask, REST APIs</div></div>
+                <div class="col-6"><div class="p-2 rounded border border-custom"><strong>ML Stack:</strong> Scikit-learn, Pandas, NumPy, Joblib</div></div>
+                <div class="col-6"><div class="p-2 rounded border border-custom"><strong>Database:</strong> SQLite (<code>database.db</code>)</div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="saas-card p-4 h-100">
+            <h5 class="fw-bold mb-3"><i class="bi bi-diagram-2-fill text-primary me-2"></i>Project Workflow</h5>
+            <div class="row g-2 text-center small">
+                <div class="col-6 col-md-3">
+                    <div class="p-2 rounded border border-custom h-100">
+                        <div class="fw-bold text-primary">1. Data Ingestion</div>
+                        <div class="text-muted-custom">Schema check, dedup &amp; missing value audit</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 rounded border border-custom h-100">
+                        <div class="fw-bold text-primary">2. Preprocessing</div>
+                        <div class="text-muted-custom">Median/mode fill, dummies &amp; StandardScaler</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 rounded border border-custom h-100">
+                        <div class="fw-bold text-primary">3. ML Inference</div>
+                        <div class="text-muted-custom">Random Forest churn + K-Means cluster</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 rounded border border-custom h-100">
+                        <div class="fw-bold text-primary">4. Actionable UI</div>
+                        <div class="text-muted-custom">Risk alerts, PCA plot &amp; CSV reports</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

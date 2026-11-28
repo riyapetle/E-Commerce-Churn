@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+
+{% block title %}Churn Prediction — ChurnPulse AI{% endblock %}
+{% block page_heading %}AI Customer Churn Prediction{% endblock %}
+{% block page_subheading %}Live inference using the trained Random Forest classifier and K-Means segmentation model{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Input Form Column -->
+    <div class="col-12 col-xl-7">
+        <div class="saas-card p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h6 class="fw-bold mb-0">Customer Feature Input Form (23 Model Features)</h6>
+                    <small class="text-muted-custom">Excludes Churned and Lifetime_Value, matching model training schema.</small>
+                </div>
+                <div class="d-flex gap-2">
+                    <button id="presetLoyalBtn" type="button" class="btn btn-outline-success btn-sm">
+                        <i class="bi bi-person-check me-1"></i>Loyal Sample
+                    </button>
+                    <button id="presetRiskBtn" type="button" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-exclamation-diamond me-1"></i>At-Risk Sample
+                    </button>
+                    <button id="resetFormBtn" type="button" class="btn btn-outline-secondary btn-sm">
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <div id="predictFormError" class="alert alert-danger d-none" role="alert"></div>
+
+            <form id="predictionForm" novalidate>
+                <!-- Section 1: Demographics -->
+                <div class="mb-3">
+                    <div class="fw-semibold small text-primary text-uppercase mb-2">
+                        <i class="bi bi-person-vcard me-1"></i> Demographics &amp; Account
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Age">Age</label>
+                            <input type="number" step="1" min="13" max="120" class="form-control" id="Age" name="Age" value="38" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Gender">Gender</label>
+                            <select class="form-select" id="Gender" name="Gender" required>
+                                {% for g in genders %}
+                                <option value="{{ g }}">{{ g }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Signup_Quarter">Signup Quarter</label>
+                            <select class="form-select" id="Signup_Quarter" name="Signup_Quarter" required>
+                                {% for q in quarters %}
+                                <option value="{{ q }}">{{ q }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Country">Country</label>
+                            <select class="form-select" id="Country" name="Country" required>
+                                {% for c in country_cities.keys()|sort %}
+                                <option value="{{ c }}" {% if c == 'USA' %}selected{% endif %}>{{ c }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="City">City</label>
+                            <select class="form-select" id="City" name="City" required></select>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Membership_Years">Membership Years</label>
+                            <input type="number" step="0.1" min="0" class="form-control" id="Membership_Years" name="Membership_Years" value="2.5" required>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="border-custom">
+
+                <!-- Section 2: Engagement -->
+                <div class="mb-3">
+                    <div class="fw-semibold small text-primary text-uppercase mb-2">
+                        <i class="bi bi-activity me-1"></i> Platform Engagement
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Login_Frequency">Login Frequency</label>
+                            <input type="number" step="0.1" min="0" class="form-control" id="Login_Frequency" name="Login_Frequency" value="12" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Session_Duration_Avg">Session Duration Avg (min)</label>
+                            <input type="number" step="0.1" min="0" class="form-control" id="Session_Duration_Avg" name="Session_Duration_Avg" value="26.8" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Pages_Per_Session">Pages Per Session</label>
+                            <input type="number" step="0.1" min="0" class="form-control" id="Pages_Per_Session" name="Pages_Per_Session" value="8.4" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Mobile_App_Usage">Mobile App Usage (0-100)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="Mobile_App_Usage" name="Mobile_App_Usage" value="18.6" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Social_Media_Engagement_Score">Social Media Score (0-100)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="Social_Media_Engagement_Score" name="Social_Media_Engagement_Score" value="27.6" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Email_Open_Rate">Email Open Rate (%)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="Email_Open_Rate" name="Email_Open_Rate" value="19.7" required>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="border-custom">
+
+                <!-- Section 3: Purchase & Support -->
+                <div class="mb-4">
+                    <div class="fw-semibold small text-primary text-uppercase mb-2">
+                        <i class="bi bi-cart-check me-1"></i> Purchases, Cart &amp; Service
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Cart_Abandonment_Rate">Cart Abandonment Rate (%)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="Cart_Abandonment_Rate" name="Cart_Abandonment_Rate" value="58.1" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Wishlist_Items">Wishlist Items</label>
+                            <input type="number" step="1" min="0" class="form-control" id="Wishlist_Items" name="Wishlist_Items" value="4" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Total_Purchases">Total Purchases</label>
+                            <input type="number" step="1" min="0" class="form-control" id="Total_Purchases" name="Total_Purchases" value="12" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Average_Order_Value">Average Order Value ($)</label>
+                            <input type="number" step="0.01" min="0" class="form-control" id="Average_Order_Value" name="Average_Order_Value" value="112.97" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Days_Since_Last_Purchase">Days Since Last Purchase</label>
+                            <input type="number" step="1" min="0" class="form-control" id="Days_Since_Last_Purchase" name="Days_Since_Last_Purchase" value="21" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Discount_Usage_Rate">Discount Usage Rate (%)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="Discount_Usage_Rate" name="Discount_Usage_Rate" value="40.2" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Returns_Rate">Returns Rate (%)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="Returns_Rate" name="Returns_Rate" value="5.4" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Customer_Service_Calls">Customer Service Calls</label>
+                            <input type="number" step="1" min="0" class="form-control" id="Customer_Service_Calls" name="Customer_Service_Calls" value="5" required>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="Product_Reviews_Written">Product Reviews Written</label>
+                            <input type="number" step="1" min="0" class="form-control" id="Product_Reviews_Written" name="Product_Reviews_Written" value="2" required>
+                        </div>
+                        <div class="col-6 col-md-6">
+                            <label class="form-label" for="Payment_Method_Diversity">Payment Method Diversity (1-10)</label>
+                            <input type="number" step="1" min="1" max="10" class="form-control" id="Payment_Method_Diversity" name="Payment_Method_Diversity" value="2" required>
+                        </div>
+                        <div class="col-6 col-md-6">
+                            <label class="form-label" for="Credit_Balance">Credit Balance ($)</label>
+                            <input type="number" step="1" min="0" class="form-control" id="Credit_Balance" name="Credit_Balance" value="1896" required>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-grid">
+                    <button id="predictSubmitBtn" type="submit" class="btn btn-primary btn-lg fw-bold py-2">
+                        <span id="predictBtnSpinner" class="spinner-border spinner-border-sm me-2 d-none" role="status"></span>
+                        <i id="predictBtnIcon" class="bi bi-cpu-fill me-2"></i>
+                        PREDICT CHURN
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Prediction Output Column -->
+    <div class="col-12 col-xl-5">
+        <div id="predictionPlaceholder" class="saas-card p-5 text-center mb-4">
+            <div class="kpi-icon blue mx-auto mb-3" style="width: 60px; height: 60px; font-size: 1.7rem;">
+                <i class="bi bi-stars"></i>
+            </div>
+            <h5 class="fw-bold">Ready for Real-Time ML Inference</h5>
+            <p class="text-muted-custom mb-0">
+                Enter customer attributes on the left (or load a sample profile) and click
+                <strong>PREDICT CHURN</strong> to run the trained Random Forest classifier and K-Means segmenter.
+            </p>
+        </div>
+
+        <div id="predictionResultCard" class="saas-card p-4 mb-4 d-none">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <small class="text-muted-custom text-uppercase fw-bold">Prediction Outcome</small>
+                    <h3 id="resPredictionClass" class="fw-bold mb-0 mt-1">--</h3>
+                </div>
+                <span id="resRiskBadge" class="status-pill primary">--</span>
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between small fw-semibold mb-1">
+                    <span>Churn Probability</span>
+                    <span id="resProbabilityPct">--%</span>
+                </div>
+                <div class="risk-gauge-bar">
+                    <div id="resGaugeFill" class="risk-gauge-fill bg-primary" style="width: 0%;"></div>
+                </div>
+                <small id="resRiskDesc" class="text-muted-custom d-block mt-1"></small>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <div class="p-2 rounded-3 border border-custom">
+                        <small class="text-muted-custom d-block">Assigned Segment</small>
+                        <strong id="resClusterBadge">Cluster --</strong>
+                    </div>
+                </div>
+                <div class="col-6">
+                    <div class="p-2 rounded-3 border border-custom">
+                        <small class="text-muted-custom d-block">Prediction ID</small>
+                        <strong id="resPredId">#--</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <h6 class="fw-bold small text-uppercase text-muted-custom mb-2">Customer Snapshot</h6>
+                <div id="resCustomerSnapshot" class="small row g-2"></div>
+            </div>
+
+            <div>
+                <h6 class="fw-bold small text-uppercase text-muted-custom mb-2">
+                    <i class="bi bi-lightbulb-fill text-warning me-1"></i> Suggested Retention Actions
+                </h6>
+                <div id="resSuggestionsList" class="d-flex flex-column gap-2"></div>
+            </div>
+        </div>
+
+        <!-- Prediction History from SQLite -->
+        <div class="saas-card p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0">Recent Prediction History (SQLite)</h6>
+                <button id="refreshHistoryBtn" type="button" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-saas table-sm">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Result</th>
+                            <th>Prob.</th>
+                            <th>Risk</th>
+                            <th>Cluster</th>
+                        </tr>
+                    </thead>
+                    <tbody id="predictionHistoryBody">
+                        <tr><td colspan="5" class="text-center text-muted-custom py-3">Loading history...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.COUNTRY_CITIES_MAP = {{ country_cities|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/prediction.js') }}"></script>
+{% endblock %}

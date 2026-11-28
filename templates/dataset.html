@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+
+{% block title %}Dataset Management — ChurnPulse AI{% endblock %}
+{% block page_heading %}Dataset Management &amp; Schema Validation{% endblock %}
+{% block page_subheading %}Upload a CSV dataset, validate schema, inspect missing values &amp; duplicates, and refresh analytics{% endblock %}
+
+{% block content %}
+<div id="datasetAlert" class="alert d-none" role="alert"></div>
+
+<div class="row g-4 mb-4">
+    <!-- Upload Zone -->
+    <div class="col-12 col-lg-6">
+        <div class="saas-card p-4 h-100">
+            <h6 class="fw-bold mb-1">Upload E-Commerce Customer CSV</h6>
+            <small class="text-muted-custom d-block mb-3">
+                Validates all 25 required columns before updating SQLite and refreshing dashboard analytics.
+            </small>
+
+            <div id="dropzone" class="upload-dropzone mb-3">
+                <i class="bi bi-cloud-arrow-up-fill text-primary fs-1"></i>
+                <h6 class="fw-bold mt-2 mb-1">Drag &amp; drop CSV file here or click to browse</h6>
+                <small id="selectedFileLabel" class="text-muted-custom">Max size: 50 MB · Format: .csv</small>
+                <input id="csvFileInput" type="file" accept=".csv" class="d-none">
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button id="uploadCsvBtn" type="button" class="btn btn-primary" disabled>
+                    <span id="uploadSpinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    <i class="bi bi-check2-circle me-1"></i> Validate &amp; Activate Dataset
+                </button>
+                <button id="restoreDefaultBtn" type="button" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Restore Default Dataset
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Dataset Summary -->
+    <div class="col-12 col-lg-6">
+        <div class="saas-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Active Dataset Summary</h6>
+                <span id="dsFilenameBadge" class="status-pill healthy">--</span>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-4">
+                    <div class="p-3 rounded border border-custom text-center">
+                        <div class="text-muted-custom small">Rows</div>
+                        <div id="dsRows" class="fs-5 fw-bold">--</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-3 rounded border border-custom text-center">
+                        <div class="text-muted-custom small">Columns</div>
+                        <div id="dsCols" class="fs-5 fw-bold">--</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-3 rounded border border-custom text-center">
+                        <div class="text-muted-custom small">Duplicates</div>
+                        <div id="dsDuplicates" class="fs-5 fw-bold">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <h6 class="fw-bold small text-uppercase text-muted-custom mb-2">Missing Value Summary (Columns with NaNs)</h6>
+            <div id="missingSummaryBox" class="d-flex flex-wrap gap-2" style="max-height: 150px; overflow-y: auto;">
+                <span class="text-muted-custom small">Loading...</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Expected Schema -->
+<div class="saas-card p-3 mb-4">
+    <h6 class="fw-bold mb-2">Expected Model Schema (25 Columns)</h6>
+    <div class="d-flex flex-wrap gap-1">
+        {% for col in expected_columns %}
+        <span class="badge {% if col in ['Churned', 'Lifetime_Value'] %}text-bg-warning{% else %}text-bg-light border{% endif %}">
+            {{ col }}
+        </span>
+        {% endfor %}
+    </div>
+    <small class="text-muted-custom d-block mt-2">
+        Note: <code>Churned</code> is the target variable and <code>Lifetime_Value</code> is excluded from ML prediction and clustering features.
+    </small>
+</div>
+
+<!-- Dataset Preview -->
+<div class="saas-card p-3 mb-4">
+    <h6 class="fw-bold mb-3">Dataset Preview (First 15 Rows)</h6>
+    <div class="table-responsive">
+        <table class="table table-saas table-sm">
+            <thead id="previewHead"></thead>
+            <tbody id="previewBody">
+                <tr><td class="text-center text-muted-custom py-3">Loading preview...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Upload History -->
+<div class="saas-card p-3">
+    <h6 class="fw-bold mb-3">Dataset History (SQLite)</h6>
+    <div class="table-responsive">
+        <table class="table table-saas table-sm">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Filename</th>
+                    <th>Rows</th>
+                    <th>Columns</th>
+                    <th>Duplicates</th>
+                    <th>Status</th>
+                    <th>Uploaded At (UTC)</th>
+                </tr>
+            </thead>
+            <tbody id="datasetHistoryBody"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const fileInput = document.getElementById("csvFileInput");
+    const dropzone = document.getElementById("dropzone");
+    const uploadBtn = document.getElementById("uploadCsvBtn");
+    const uploadSpinner = document.getElementById("uploadSpinner");
+    const alertBox = document.getElementById("datasetAlert");
+    let selectedFile = null;
+
+    function showAlert(type, message) {
+        alertBox.className = `alert alert-${type}`;
+        alertBox.innerHTML = message;
+        alertBox.classList.remove("d-none");
+    }
+
+    async function loadDatasetInfo() {
+        try {
+            const res = await fetch("/api/dataset/info");
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to load dataset info");
+
+            const active = data.active_dataset;
+            if (active) {
+                document.getElementById("dsFilenameBadge").textContent = active.filename;
+                document.getElementById("dsRows").textContent = active.row_count.toLocaleString();
+                document.getElementById("dsCols").textContent = active.col_count;
+                document.getElementById("dsDuplicates").textContent = active.duplicate_count.toLocaleString();
+
+                const entries = Object.entries(active.missing_summary || {});
+                const missingBox = document.getElementById("missingSummaryBox");
+                if (!entries.length) {
+                    missingBox.innerHTML = '<span class="status-pill healthy">0 missing values</span>';
+                } else {
+                    missingBox.innerHTML = entries
+                        .map(([col, cnt]) => `<span class="badge text-bg-light border">${col}: <strong>${cnt.toLocaleString()}</strong></span>`)
+                        .join("");
+                }
+            }
+
+            // Preview Table
+            const cols = data.preview_columns || [];
+            document.getElementById("previewHead").innerHTML = `<tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+            document.getElementById("previewBody").innerHTML = (data.preview_rows || [])
+                .map((row) => `<tr>${cols.map((c) => `<td>${typeof row[c] === "number" ? Number(row[c]).toFixed(2).replace(/\.00$/, "") : row[c]}</td>`).join("")}</tr>`)
+                .join("");
+
+            // History Table
+            document.getElementById("datasetHistoryBody").innerHTML = (data.history || [])
+                .map((h) => `
+                    <tr>
+                        <td>#${h.id}</td>
+                        <td class="fw-semibold">${h.filename}</td>
+                        <td>${h.row_count.toLocaleString()}</td>
+                        <td>${h.col_count}</td>
+                        <td>${h.duplicate_count}</td>
+                        <td>${h.is_active ? '<span class="status-pill healthy">Active</span>' : '<span class="status-pill primary">Archived</span>'}</td>
+                        <td>${h.uploaded_at.slice(0, 19).replace("T", " ")}</td>
+                    </tr>
+                `).join("");
+        } catch (err) {
+            showAlert("danger", err.message);
+        }
+    }
+
+    function handleFileSelect(file) {
+        if (!file) return;
+        selectedFile = file;
+        document.getElementById("selectedFileLabel").textContent =
+            `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+        uploadBtn.disabled = false;
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => handleFileSelect(e.target.files[0]));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        if (e.dataTransfer.files.length) handleFileSelect(e.dataTransfer.files[0]);
+    });
+
+    uploadBtn.addEventListener("click", async () => {
+        if (!selectedFile) return;
+        uploadBtn.disabled = true;
+        uploadSpinner.classList.remove("d-none");
+
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+
+        try {
+            const res = await fetch("/api/upload", { method: "POST", body: formData });
+            const data = await res.json();
+            if (!res.ok) {
+                const details = data.validation && data.validation.errors ? `<br><small>${data.validation.errors.join("<br>")}</small>` : "";
+                throw new Error(`${data.error}${details}`);
+            }
+            showAlert("success", `<strong>Success!</strong> ${data.message} (${data.active_rows_after_cleaning.toLocaleString()} active rows loaded.)`);
+            loadDatasetInfo();
+        } catch (err) {
+            showAlert("danger", err.message);
+        } finally {
+            uploadBtn.disabled = false;
+            uploadSpinner.classList.add("d-none");
+        }
+    });
+
+    document.getElementById("restoreDefaultBtn").addEventListener("click", async () => {
+        try {
+            const res = await fetch("/api/dataset/reset", { method: "POST" });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            showAlert("info", `<strong>Restored:</strong> ${data.message}`);
+            loadDatasetInfo();
+        } catch (err) {
+            showAlert("danger", err.message);
+        }
+    });
+
+    loadDatasetInfo();
+});
+</script>
+{% endblock %}

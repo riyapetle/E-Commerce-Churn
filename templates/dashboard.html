@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — ChurnPulse AI{% endblock %}
+{% block page_heading %}Executive Overview Dashboard{% endblock %}
+{% block page_subheading %}Live KPIs, churn dynamics, and recent behaviour from your active dataset{% endblock %}
+
+{% block content %}
+<div id="dashboardError" class="alert alert-danger d-none" role="alert"></div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="saas-card kpi-card h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Total Customers</span>
+                <div class="kpi-icon blue"><i class="bi bi-people-fill"></i></div>
+            </div>
+            <div id="kpiTotalCustomers" class="kpi-value">--</div>
+            <small id="kpiActiveDataset" class="text-muted-custom">Loading dataset...</small>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="saas-card kpi-card h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Churned Customers</span>
+                <div class="kpi-icon red"><i class="bi bi-person-x-fill"></i></div>
+            </div>
+            <div id="kpiChurnedCustomers" class="kpi-value text-danger">--</div>
+            <small class="text-muted-custom">Target label Churned = 1</small>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="saas-card kpi-card h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Active Customers</span>
+                <div class="kpi-icon green"><i class="bi bi-person-check-fill"></i></div>
+            </div>
+            <div id="kpiActiveCustomers" class="kpi-value text-success">--</div>
+            <small class="text-muted-custom">Target label Churned = 0</small>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="saas-card kpi-card h-100">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="kpi-label">Overall Churn Rate</span>
+                <div class="kpi-icon amber"><i class="bi bi-graph-up-arrow"></i></div>
+            </div>
+            <div id="kpiChurnRate" class="kpi-value">--%</div>
+            <small id="kpiModelAcc" class="text-muted-custom">RF Test Accuracy: --%</small>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions Bar -->
+<div class="saas-card p-3 mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-lightning-fill text-primary fs-5"></i>
+            <span class="fw-semibold">Quick Actions</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/prediction" class="btn btn-primary btn-sm">
+                <i class="bi bi-magic me-1"></i> Predict Customer Churn
+            </a>
+            <a href="/segmentation" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-diagram-3 me-1"></i> View K-Means Segments
+            </a>
+            <a href="/analytics" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-clipboard-data me-1"></i> Model Evaluation &amp; ROC
+            </a>
+            <a href="/dataset" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-cloud-arrow-up me-1"></i> Upload CSV Dataset
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-4">
+        <div class="saas-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Churn Distribution</h6>
+                <span class="badge text-bg-light border">Actual Data</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="dashChurnChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        <div class="saas-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Customer Activity Comparison (Active vs Churned)</h6>
+                <span class="badge text-bg-light border">Mean Metrics</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="dashActivityChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cart Abandonment & Recent Activity -->
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <div class="saas-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0">Cart Abandonment Overview</h6>
+                <span id="avgAbandonPill" class="status-pill warning">Avg: --%</span>
+            </div>
+            <p class="text-muted-custom small mb-3">
+                Customer volume and churn rate across cart abandonment bands.
+            </p>
+            <div class="chart-container">
+                <canvas id="dashAbandonChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="saas-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Recent Customer Activity Snapshot</h6>
+                <a href="/behaviour" class="btn btn-sm btn-link text-decoration-none p-0">
+                    Explore All <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-saas table-sm">
+                    <thead>
+                        <tr>
+                            <th>Country / City</th>
+                            <th>Logins</th>
+                            <th>Purchases</th>
+                            <th>AOV</th>
+                            <th>Cart Aband.</th>
+                            <th>Cluster</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentActivityBody">
+                        <tr><td colspan="7" class="text-center py-4 text-muted-custom">Loading records...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

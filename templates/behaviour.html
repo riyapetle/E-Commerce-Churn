@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}Customer Behaviour — ChurnPulse AI{% endblock %}
+{% block page_heading %}Customer Behaviour Explorer{% endblock %}
+{% block page_subheading %}Search, filter, and inspect demographic and purchase metrics across all 50,000 records{% endblock %}
+
+{% block content %}
+<!-- Filters Bar -->
+<div class="saas-card p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-4 col-lg-3">
+            <label class="form-label" for="searchInput">Search (City, Country, ID)</label>
+            <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="searchInput" class="form-control" placeholder="e.g. Tokyo, India, 102...">
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label" for="countryFilter">Country</label>
+            <select id="countryFilter" class="form-select form-select-sm">
+                <option value="">All Countries</option>
+                {% for c in countries %}
+                <option value="{{ c }}">{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label" for="genderFilter">Gender</label>
+            <select id="genderFilter" class="form-select form-select-sm">
+                <option value="">All Genders</option>
+                {% for g in genders %}
+                <option value="{{ g }}">{{ g }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label" for="churnFilter">Churn Status</label>
+            <select id="churnFilter" class="form-select form-select-sm">
+                <option value="">All</option>
+                <option value="0">Active (0)</option>
+                <option value="1">Churned (1)</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label" for="clusterFilter">K-Means Cluster</label>
+            <select id="clusterFilter" class="form-select form-select-sm">
+                <option value="">All Clusters</option>
+                <option value="0">Cluster 0</option>
+                <option value="1">Cluster 1</option>
+                <option value="2">Cluster 2</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-4 col-lg-1 d-grid">
+            <button id="resetFiltersBtn" class="btn btn-outline-secondary btn-sm" type="button">Reset</button>
+        </div>
+    </div>
+</div>
+
+<!-- Table Card -->
+<div class="saas-card p-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h6 class="fw-bold mb-0">Customer Behaviour Records</h6>
+            <small id="tableResultCount" class="text-muted-custom">Loading...</small>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <label class="small text-muted-custom mb-0" for="sortSelect">Sort:</label>
+            <select id="sortSelect" class="form-select form-select-sm" style="width: auto;">
+                <option value="id:asc">ID (Asc)</option>
+                <option value="Total_Purchases:desc">Purchases (High-Low)</option>
+                <option value="Average_Order_Value:desc">Order Value (High-Low)</option>
+                <option value="Cart_Abandonment_Rate:desc">Cart Abandonment (High-Low)</option>
+                <option value="Days_Since_Last_Purchase:desc">Days Since Purchase (High-Low)</option>
+                <option value="Login_Frequency:desc">Login Frequency (High-Low)</option>
+                <option value="Returns_Rate:desc">Returns Rate (High-Low)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-saas">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Demographics</th>
+                    <th>Location</th>
+                    <th>Login Freq</th>
+                    <th>Session Avg</th>
+                    <th>Pages/Sess</th>
+                    <th>Cart Aband.</th>
+                    <th>Purchases</th>
+                    <th>Avg Order</th>
+                    <th>Days Inactive</th>
+                    <th>Returns</th>
+                    <th>Cluster</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="customersTableBody">
+                <tr><td colspan="13" class="text-center py-4 text-muted-custom">Loading customer data...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+        <small id="paginationInfo" class="text-muted-custom">Page 1 of 1</small>
+        <div class="btn-group btn-group-sm">
+            <button id="prevPageBtn" class="btn btn-outline-secondary" type="button">
+                <i class="bi bi-chevron-left"></i> Prev
+            </button>
+            <button id="nextPageBtn" class="btn btn-outline-secondary" type="button">
+                Next <i class="bi bi-chevron-right"></i>
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    let currentPage = 1;
+    let totalPages = 1;
+    let debounceTimer = null;
+
+    const searchInput = document.getElementById("searchInput");
+    const countryFilter = document.getElementById("countryFilter");
+    const genderFilter = document.getElementById("genderFilter");
+    const churnFilter = document.getElementById("churnFilter");
+    const clusterFilter = document.getElementById("clusterFilter");
+    const sortSelect = document.getElementById("sortSelect");
+    const tbody = document.getElementById("customersTableBody");
+
+    const fmt = (v, suffix = "") => (v === null || v === undefined ? "—" : `${Number(v).toFixed(1)}${suffix}`);
+
+    async function loadCustomers() {
+        const [sort_by, sort_dir] = sortSelect.value.split(":");
+        const params = new URLSearchParams({
+            page: currentPage,
+            per_page: 15,
+            search: searchInput.value.trim(),
+            country: countryFilter.value,
+            gender: genderFilter.value,
+            churned: churnFilter.value,
+            cluster: clusterFilter.value,
+            sort_by,
+            sort_dir,
+        });
+
+        try {
+            const res = await fetch(`/api/customers?${params.toString()}`);
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to load customers");
+
+            totalPages = data.total_pages;
+            document.getElementById("tableResultCount").textContent =
+                `Showing ${data.items.length} of ${data.total.toLocaleString()} matching customers`;
+            document.getElementById("paginationInfo").textContent =
+                `Page ${data.page} of ${data.total_pages}`;
+            document.getElementById("prevPageBtn").disabled = data.page <= 1;
+            document.getElementById("nextPageBtn").disabled = data.page >= data.total_pages;
+
+            if (!data.items.length) {
+                tbody.innerHTML = '<tr><td colspan="13" class="text-center py-4 text-muted-custom">No matching customer records found.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.items.map((r) => `
+                <tr>
+                    <td class="fw-semibold">#${r.id}</td>
+                    <td>${r.Age !== null ? Math.round(r.Age) : "—"} yrs · ${r.Gender || "—"}</td>
+                    <td>${r.City}, <span class="text-muted-custom">${r.Country}</span></td>
+                    <td>${fmt(r.Login_Frequency)}</td>
+                    <td>${fmt(r.Session_Duration_Avg, "m")}</td>
+                    <td>${fmt(r.Pages_Per_Session)}</td>
+                    <td>
+                        <span class="fw-semibold ${r.Cart_Abandonment_Rate >= 65 ? "text-danger" : ""}">
+                            ${fmt(r.Cart_Abandonment_Rate, "%")}
+                        </span>
+                    </td>
+                    <td>${r.Total_Purchases !== null ? Math.round(r.Total_Purchases) : "—"}</td>
+                    <td>$${fmt(r.Average_Order_Value)}</td>
+                    <td>${r.Days_Since_Last_Purchase !== null ? Math.round(r.Days_Since_Last_Purchase) : "—"}d</td>
+                    <td>${fmt(r.Returns_Rate, "%")}</td>
+                    <td><span class="status-pill primary">C${r.Cluster}</span></td>
+                    <td>
+                        ${r.Churned === 1
+                            ? '<span class="status-pill danger">Churned</span>'
+                            : '<span class="status-pill healthy">Active</span>'}
+                    </td>
+                </tr>
+            `).join("");
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger py-4">${err.message}</td></tr>`;
+        }
+    }
+
+    [countryFilter, genderFilter, churnFilter, clusterFilter, sortSelect].forEach((el) => {
+        el.addEventListener("change", () => { currentPage = 1; loadCustomers(); });
+    });
+
+    searchInput.addEventListener("input", () => {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => { currentPage = 1; loadCustomers(); }, 300);
+    });
+
+    document.getElementById("resetFiltersBtn").addEventListener("click", () => {
+        searchInput.value = "";
+        countryFilter.value = "";
+        genderFilter.value = "";
+        churnFilter.value = "";
+        clusterFilter.value = "";
+        sortSelect.value = "id:asc";
+        currentPage = 1;
+        loadCustomers();
+    });
+
+    document.getElementById("prevPageBtn").addEventListener("click", () => {
+        if (currentPage > 1) { currentPage--; loadCustomers(); }
+    });
+    document.getElementById("nextPageBtn").addEventListener("click", () => {
+        if (currentPage < totalPages) { currentPage++; loadCustomers(); }
+    });
+
+    loadCustomers();
+});
+</script>
+{% endblock %}

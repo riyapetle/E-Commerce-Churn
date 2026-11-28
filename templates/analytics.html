@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics &amp; Reports — ChurnPulse AI{% endblock %}
+{% block page_heading %}Analytics &amp; Genuine Model Evaluation{% endblock %}
+{% block page_subheading %}Actual test-set classification metrics, ROC curve, confusion matrix, feature importances &amp; CSV exports{% endblock %}
+
+{% block content %}
+<div id="analyticsError" class="alert alert-danger d-none"></div>
+
+<!-- Downloadable CSV Reports Toolbar -->
+<div class="saas-card p-3 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h6 class="fw-bold mb-0"><i class="bi bi-file-earmark-spreadsheet text-primary me-1"></i> Export CSV Reports</h6>
+            <small class="text-muted-custom">Download genuine model metrics, cluster statistics, feature importances, and prediction history.</small>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/api/reports/download?type=clusters" download="cluster_segmentation_report.csv" data-report-type="clusters" data-filename="cluster_segmentation_report.csv" class="btn btn-outline-primary btn-sm csv-download-btn">
+                <i class="bi bi-download me-1"></i> Cluster Report
+            </a>
+            <a href="/api/reports/download?type=model_metrics" download="model_evaluation_metrics.csv" data-report-type="model_metrics" data-filename="model_evaluation_metrics.csv" class="btn btn-outline-primary btn-sm csv-download-btn">
+                <i class="bi bi-download me-1"></i> Model Metrics
+            </a>
+            <a href="/api/reports/download?type=feature_importance" download="feature_importance_report.csv" data-report-type="feature_importance" data-filename="feature_importance_report.csv" class="btn btn-outline-primary btn-sm csv-download-btn">
+                <i class="bi bi-download me-1"></i> Feature Importance
+            </a>
+            <a href="/api/reports/download?type=predictions" download="prediction_history_report.csv" data-report-type="predictions" data-filename="prediction_history_report.csv" class="btn btn-outline-secondary btn-sm csv-download-btn">
+                <i class="bi bi-download me-1"></i> Prediction History
+            </a>
+            <a href="/api/reports/download?type=churned" download="churned_customers_report.csv" data-report-type="churned" data-filename="churned_customers_report.csv" class="btn btn-outline-danger btn-sm csv-download-btn">
+                <i class="bi bi-download me-1"></i> Churned Sample
+            </a>
+        </div>
+    </div>
+    <div id="downloadStatusMsg" class="alert alert-success py-2 px-3 small mt-3 mb-0 d-none"></div>
+</div>
+
+<!-- Model Evaluation Metrics Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="saas-card kpi-card text-center h-100">
+            <div class="kpi-label">Test Accuracy</div>
+            <div id="metricAccuracy" class="kpi-value text-primary mt-1">--%</div>
+            <small id="metricTrainAcc" class="text-muted-custom">Train: --%</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="saas-card kpi-card text-center h-100">
+            <div class="kpi-label">Precision (Churn)</div>
+            <div id="metricPrecision" class="kpi-value mt-1">--%</div>
+            <small id="metricPrecisionW" class="text-muted-custom">Weighted: --%</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="saas-card kpi-card text-center h-100">
+            <div class="kpi-label">Recall (Churn)</div>
+            <div id="metricRecall" class="kpi-value mt-1">--%</div>
+            <small id="metricRecallW" class="text-muted-custom">Weighted: --%</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="saas-card kpi-card text-center h-100">
+            <div class="kpi-label">F1-Score (Churn)</div>
+            <div id="metricF1" class="kpi-value mt-1">--%</div>
+            <small id="metricF1W" class="text-muted-custom">Weighted: --%</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="saas-card kpi-card text-center h-100">
+            <div class="kpi-label">ROC-AUC</div>
+            <div id="metricRocAuc" class="kpi-value text-success mt-1">--</div>
+            <small class="text-muted-custom">Test Set</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="saas-card kpi-card text-center h-100">
+            <div class="kpi-label">Test Split</div>
+            <div id="metricTestSize" class="kpi-value mt-1">--</div>
+            <small id="metricTrainSize" class="text-muted-custom">Train: --</small>
+        </div>
+    </div>
+</div>
+
+<!-- Confusion Matrix + ROC Curve -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-1">Confusion Matrix (Test Set, n = 10,000)</h6>
+            <small class="text-muted-custom d-block mb-3">Actual vs Predicted Churn classification counts</small>
+            <div class="cm-grid mb-3">
+                <div class="cm-cell cm-tn">
+                    <div class="small text-muted-custom fw-semibold">True Negative (TN)</div>
+                    <div id="cmTn" class="fs-3 fw-bold text-success">--</div>
+                    <div class="small text-muted-custom">Actual 0 · Pred 0</div>
+                </div>
+                <div class="cm-cell cm-fp">
+                    <div class="small text-muted-custom fw-semibold">False Positive (FP)</div>
+                    <div id="cmFp" class="fs-3 fw-bold text-danger">--</div>
+                    <div class="small text-muted-custom">Actual 0 · Pred 1</div>
+                </div>
+                <div class="cm-cell cm-fn">
+                    <div class="small text-muted-custom fw-semibold">False Negative (FN)</div>
+                    <div id="cmFn" class="fs-3 fw-bold text-danger">--</div>
+                    <div class="small text-muted-custom">Actual 1 · Pred 0</div>
+                </div>
+                <div class="cm-cell cm-tp">
+                    <div class="small text-muted-custom fw-semibold">True Positive (TP)</div>
+                    <div id="cmTp" class="fs-3 fw-bold text-success">--</div>
+                    <div class="small text-muted-custom">Actual 1 · Pred 1</div>
+                </div>
+            </div>
+            <div id="cmSummaryNote" class="small text-muted-custom"></div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="saas-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0">ROC Curve (Receiver Operating Characteristic)</h6>
+                <span id="rocBadge" class="status-pill healthy">AUC: --</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="rocCurveChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Feature Importance + Age Distribution -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-7">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-1">Feature Importance (Random Forest)</h6>
+            <small class="text-muted-custom d-block mb-3">Top predictors contributing to customer churn classification</small>
+            <div class="chart-container-lg">
+                <canvas id="featureImportanceChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-1">Customer Age Distribution</h6>
+            <small class="text-muted-custom d-block mb-3">Histogram across active customer records</small>
+            <div class="chart-container-lg">
+                <canvas id="ageDistChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cart Abandonment, Cluster Distribution, Churn by Cluster, PCA -->
+<div class="row g-4">
+    <div class="col-12 col-lg-4">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-2">Churn Distribution</h6>
+            <div class="chart-container">
+                <canvas id="analyticsChurnDistChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-2">Cluster Distribution</h6>
+            <div class="chart-container">
+                <canvas id="clusterDistChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-2">Churn Rate by Cluster</h6>
+            <div class="chart-container">
+                <canvas id="analyticsClusterChurnChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-2">Cart Abandonment Analysis</h6>
+            <div class="chart-container">
+                <canvas id="analyticsAbandonChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="saas-card p-3 h-100">
+            <h6 class="fw-bold mb-2">PCA 2D Cluster Projection</h6>
+            <div class="chart-container">
+                <canvas id="analyticsPcaChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+{% endblock %}

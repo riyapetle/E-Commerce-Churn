@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ChurnPulse AI — E-Commerce Churn & Segmentation{% endblock %}</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 & Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Custom SaaS Theme -->
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+<div class="app-wrapper">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+    <!-- Sidebar -->
+    <aside id="appSidebar" class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">
+                <i class="bi bi-cpu-fill"></i>
+            </div>
+            <div>
+                <div class="brand-title">ChurnPulse AI</div>
+                <div class="brand-subtitle">B.Tech AIML Capstone</div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Overview</div>
+            <a href="/" class="sidebar-link {% if active_page == 'dashboard' %}active{% endif %}">
+                <i class="bi bi-grid-1x2-fill"></i>
+                <span>Dashboard</span>
+            </a>
+            <a href="/behaviour" class="sidebar-link {% if active_page == 'behaviour' %}active{% endif %}">
+                <i class="bi bi-people-fill"></i>
+                <span>Customer Behaviour</span>
+            </a>
+
+            <div class="nav-section-label mt-2">Machine Learning</div>
+            <a href="/prediction" class="sidebar-link {% if active_page == 'prediction' %}active{% endif %}">
+                <i class="bi bi-lightning-charge-fill"></i>
+                <span>Churn Prediction</span>
+            </a>
+            <a href="/segmentation" class="sidebar-link {% if active_page == 'segmentation' %}active{% endif %}">
+                <i class="bi bi-diagram-3-fill"></i>
+                <span>Customer Segmentation</span>
+            </a>
+            <a href="/analytics" class="sidebar-link {% if active_page == 'analytics' %}active{% endif %}">
+                <i class="bi bi-bar-chart-line-fill"></i>
+                <span>Analytics &amp; Reports</span>
+            </a>
+
+            <div class="nav-section-label mt-2">Data &amp; Info</div>
+            <a href="/dataset" class="sidebar-link {% if active_page == 'dataset' %}active{% endif %}">
+                <i class="bi bi-database-fill-gear"></i>
+                <span>Dataset Management</span>
+            </a>
+            <a href="/about" class="sidebar-link {% if active_page == 'about' %}active{% endif %}">
+                <i class="bi bi-info-circle-fill"></i>
+                <span>About Project</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+                <span>Engine</span>
+                <span class="fw-semibold text-primary">RF + K-Means</span>
+            </div>
+            <div id="sidebarDatasetLabel" class="text-truncate" title="Active Dataset">
+                Dataset: Loading...
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <header class="topbar">
+            <div class="d-flex align-items-center gap-3">
+                <button id="mobileMenuBtn" class="btn btn-outline-secondary d-lg-none btn-sm" type="button" aria-label="Toggle Menu">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
+                <div>
+                    <h5 class="mb-0 fw-bold">{% block page_heading %}Dashboard{% endblock %}</h5>
+                    <small class="text-muted-custom d-none d-sm-inline">{% block page_subheading %}Real-time E-Commerce Customer Analytics &amp; Churn Intelligence{% endblock %}</small>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <span id="healthBadge" class="status-pill primary" title="Backend &amp; ML Model Status">
+                    <i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i>
+                    <span>Checking ML...</span>
+                </span>
+                <button id="themeToggleBtn" class="theme-toggle-btn" type="button" title="Toggle Light / Dark Theme">
+                    <i id="themeToggleIcon" class="bi bi-moon-stars-fill"></i>
+                    <span id="themeToggleLabel" class="d-none d-md-inline">Dark Mode</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="page-wrapper">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<!-- Bootstrap 5 & Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+<!-- Core Theme, Health & Chart Helpers -->
+<script>
+window.AppCore = (function () {
+    const chartRegistry = [];
+
+    function getTheme() {
+        return localStorage.getItem("churnpulse-theme") || "light";
+    }
+
+    function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.setAttribute("data-bs-theme", theme);
+        localStorage.setItem("churnpulse-theme", theme);
+
+        const icon = document.getElementById("themeToggleIcon");
+        const label = document.getElementById("themeToggleLabel");
+        if (icon && label) {
+            if (theme === "dark") {
+                icon.className = "bi bi-sun-fill text-warning";
+                label.textContent = "Light Mode";
+            } else {
+                icon.className = "bi bi-moon-stars-fill";
+                label.textContent = "Dark Mode";
+            }
+        }
+        refreshChartThemes();
+    }
+
+    function getChartColors() {
+        const isDark = getTheme() === "dark";
+        return {
+            text: isDark ? "#cbd5e1" : "#475569",
+            grid: isDark ? "rgba(148, 163, 184, 0.14)" : "rgba(148, 163, 184, 0.24)",
+            tooltipBg: isDark ? "#0f172a" : "#ffffff",
+            tooltipText: isDark ? "#f8fafc" : "#0f172a",
+        };
+    }
+
+    function registerChart(chart) {
+        if (chart) chartRegistry.push(chart);
+        return chart;
+    }
+
+    function refreshChartThemes() {
+        const c = getChartColors();
+        chartRegistry.forEach((chart) => {
+            if (!chart || !chart.options) return;
+            if (chart.options.plugins && chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+                chart.options.plugins.legend.labels.color = c.text;
+            }
+            if (chart.options.scales) {
+                Object.values(chart.options.scales).forEach((scale) => {
+                    if (scale.ticks) scale.ticks.color = c.text;
+                    if (scale.grid) scale.grid.color = c.grid;
+                    if (scale.title) scale.title.color = c.text;
+                });
+            }
+            chart.update("none");
+        });
+    }
+
+    async function checkHealth() {
+        const badge = document.getElementById("healthBadge");
+        const dsLabel = document.getElementById("sidebarDatasetLabel");
+        try {
+            const res = await fetch("/api/health");
+            const data = await res.json();
+            if (res.ok && data.status === "healthy") {
+                badge.className = "status-pill healthy";
+                badge.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>ML Ready</span>';
+            } else {
+                badge.className = "status-pill warning";
+                badge.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i><span>Degraded</span>';
+            }
+            if (dsLabel && data.active_dataset_path) {
+                dsLabel.textContent = `Dataset: ${data.active_dataset_path}`;
+            }
+        } catch (err) {
+            badge.className = "status-pill danger";
+            badge.innerHTML = '<i class="bi bi-x-circle-fill"></i><span>Offline</span>';
+        }
+    }
+
+    function initShell() {
+        applyTheme(getTheme());
+        const toggleBtn = document.getElementById("themeToggleBtn");
+        if (toggleBtn) {
+            toggleBtn.addEventListener("click", () => {
+                applyTheme(getTheme() === "dark" ? "light" : "dark");
+            });
+        }
+
+        const sidebar = document.getElementById("appSidebar");
+        const backdrop = document.getElementById("sidebarBackdrop");
+        const mobileBtn = document.getElementById("mobileMenuBtn");
+        if (mobileBtn && sidebar && backdrop) {
+            mobileBtn.addEventListener("click", () => {
+                sidebar.classList.toggle("open");
+                backdrop.classList.toggle("show");
+            });
+            backdrop.addEventListener("click", () => {
+                sidebar.classList.remove("open");
+                backdrop.classList.remove("show");
+            });
+        }
+        checkHealth();
+    }
+
+    document.addEventListener("DOMContentLoaded", initShell);
+
+    return {
+        getTheme,
+        getChartColors,
+        registerChart,
+        formatNum: (n) => Number(n).toLocaleString(),
+    };
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
