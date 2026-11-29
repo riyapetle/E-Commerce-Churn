@@ -1101,7 +1101,7 @@ elif page == "🗄️  Dataset Management":
     st.markdown("### Expected Model Schema (25 Columns)")
     excluded = {"Churned", "Lifetime_Value"}
     pills = " ".join([
-        f'<span class="pill {'pill-warning' if c in excluded else 'pill-primary'}">{c}</span>'
+        f"<span class='pill {'pill-warning' if c in excluded else 'pill-primary'}'>{c}</span>"
         for c in config.EXPECTED_DATASET_COLUMNS
     ])
     st.markdown(f'<div style="display:flex; flex-wrap:wrap; gap:0.4rem;">{pills}</div>', unsafe_allow_html=True)
